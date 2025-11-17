@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Pas si vite !</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#111418">
+<script>
+if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('service-worker.js');
+}
+</script>
+</head>
+<body>
+<h1>Pas si vite ! - PWA</h1>
+<p>Version PWA avec GPS + Overpass + limitations FR.</p>
+<button id="gpsBtn">📡 Activer le GPS</button>
+<div>
+    <label>Limite (B1)</label>
+    <input id="b1" type="number" readonly/>
+</div>
+<div>
+    <label>Vitesse GPS (B2)</label>
+    <input id="b2" type="number" readonly/>
+</div>
+<div>
+    <label>Distance (B3)</label>
+    <input id="b3" type="number"/>
+</div>
+
+<script>
+let gpsWatchId=null;
+const b1=document.getElementById("b1");
+const b2=document.getElementById("b2");
+const b3=document.getElementById("b3");
+const btn=document.getElementById("gpsBtn");
+
+// Convert OSM tags → FR speed rules
+function convertFR(maxspeed){
+    if(!maxspeed) return 50;
+    if(maxspeed==="FR:urban") return 50;
+    if(maxspeed==="FR:rural") return 80;
+    if(maxspeed==="FR:motorway") return 130;
+    if(maxspeed==="FR:zone30") return 30;
+    return parseInt(maxspeed)||50;
+}
+
+async function fetchSpeedLimit(lat,lon){
+    let query = `
+    [out:json];
+    way(around:40,${lat},${lon})[maxspeed];
+    out tags;
+    `;
+    let url="https://overpass-api.de/api/interpreter?data="+encodeURIComponent(query);
+    let r=await fetch(url);
+    let js=await r.json();
+    if(js.elements && js.elements.length>0){
+        let tag=js.elements[0].tags.maxspeed;
+        return convertFR(tag);
+    }
+    return 50;
+}
+
+btn.addEventListener("click",()=>{
+    if(!navigator.geolocation){
+        alert("GPS non supporté");
+        return;
+    }
+    btn.textContent="📡 GPS actif";
+    gpsWatchId = navigator.geolocation.watchPosition(async pos=>{
+        let s = pos.coords.speed;
+        if(s!=null){
+            b2.value = Math.round(s*3.6);
+        }
+        let lat=pos.coords.latitude, lon=pos.coords.longitude;
+        let limit = await fetchSpeedLimit(lat,lon);
+        b1.value = limit;
+    }, err=>{
+        alert(err.message);
+    }, {enableHighAccuracy:true});
+});
+</script>
+</body>
+</html>
